@@ -1,0 +1,206 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\definecolor{DeepBlue}{HTML}{24476B}
+\definecolor{SoftBlue}{HTML}{EAF1F7}
+\setbeamercolor{structure}{fg=DeepBlue}
+\setbeamercolor{frametitle}{bg=DeepBlue,fg=white}
+\setbeamercolor{title}{bg=DeepBlue,fg=white}
+\setbeamercolor{block title}{bg=DeepBlue,fg=white}
+\setbeamercolor{block body}{bg=SoftBlue,fg=black}
+\setbeamertemplate{itemize item}{\color{DeepBlue}\small$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{DeepBlue}\scriptsize$\bullet$}
+
+\title[Organic vs. Recommendation-Driven Feedback]{Are Recommender Systems Learning User Preferences\\or Their Own Recommendations?}
+\subtitle{Organic vs. recommendation-driven feedback on Yambda}
+\author{Armin Memišević (20016) \and Kanita Tafro (20011)}
+\institute{Learning from User-Generated Data\\Project idea pitch and literature review}
+\date{}
+
+\begin{document}
+
+% Slide 1 -- 25 seconds
+\begin{frame}
+  \titlepage
+  \vspace{-0.5em}
+  \begin{center}
+    \small\textit{The central problem: recommendations can influence the interactions later used to train and evaluate recommenders.}
+  \end{center}
+\end{frame}
+
+% Slide 2 -- 40 seconds
+\begin{frame}{Two sources of user feedback}
+\begin{columns}[T,onlytextwidth]
+  \column{0.48\textwidth}
+  \begin{block}{Organic interaction}
+    The user discovers and plays a track on their own, not through the recommender.
+  \end{block}
+  \column{0.48\textwidth}
+  \begin{block}{Recommendation-driven interaction}
+    The user plays a track that the recommender surfaced in a personalised feed or playlist.
+  \end{block}
+\end{columns}
+
+\vspace{0.6em}
+\begin{alertblock}{Research questions}
+\small
+\begin{itemize}
+  \item[\textbf{RQ1}] Does the ranking of standard recommenders change when they are evaluated on organic instead of recommendation-driven targets?
+  \item[\textbf{RQ2}] Does the provenance of training data change accuracy on organic targets?
+  \item[\textbf{RQ3}] How do catalogue coverage and popularity of recommendations change, and for which users?
+\end{itemize}
+\end{alertblock}
+\scriptsize These roughly correspond to what Chen et al.\ (2023) call ``user-selection bias'' and ``previous model bias''.
+\end{frame}
+
+% Slide 3 -- 25 seconds
+\begin{frame}{Dataset and experimental plan}
+\begin{block}{Yambda-50M (Yandex Music)}
+\begin{itemize}
+  \item 10,000 users and about 47.8 million listening and feedback events
+  \item Every event carries an \texttt{is\_organic} provenance flag
+  \item In our count, 48.3\% of all listens are recommendation-driven
+\end{itemize}
+\end{block}
+
+\begin{block}{Models and evaluation}
+\begin{itemize}
+  \item Popularity baselines, ItemKNN, implicit ALS and BPR, based on the official Yambda benchmark code
+  \item Official chronological split: 300 days training, 30-minute gap, 1-day test
+  \item NDCG, Recall and Coverage, plus popularity metrics ARP and APLT (Klimashevskaia et al., 2024)
+\end{itemize}
+\end{block}
+\end{frame}
+
+% Slide 4 -- 65 seconds
+\begin{frame}{Why feedback loops matter}
+\small
+\begin{block}{Chaney et al. (2018) -- Algorithmic confounding}
+\begin{itemize}
+  \item Simulates users and recommenders, comparing a model trained once with one repeatedly retrained on its own effects.
+  \item Training on confounded data homogenises user behaviour without increasing utility.
+  \item Argues that evaluation on confounded held-out data favours recommenders similar to the one that produced the data.
+  \item \textbf{Takeaway:} observed interactions partly reflect earlier recommendations.
+\end{itemize}
+\end{block}
+
+\begin{block}{Mansoury et al. (2020) -- Feedback-loop amplification}
+\begin{itemize}
+  \item Offline simulation on MovieLens 1M: 20 iterations of recommending and adding chosen items to profiles.
+  \item Popularity bias grows, aggregate diversity falls, and the effect is stronger for the minority user group.
+  \item \textbf{Takeaway:} feedback loops can amplify bias over time.
+\end{itemize}
+\end{block}
+\end{frame}
+
+% Slide 5 -- 65 seconds
+\begin{frame}{Evaluation reliability and exposure bias}
+\small
+\begin{block}{Ji et al. (2023) -- Data leakage in offline evaluation}
+\begin{itemize}
+  \item Splits that ignore the global timeline leak future data into training.
+  \item Models then recommend items that were not yet available at test time, and the ranking of models becomes unpredictable.
+  \item \textbf{Implication:} use a global temporal split; we ask whether target provenance changes model ranking as well (RQ1).
+\end{itemize}
+\end{block}
+
+\begin{block}{Gao et al. (2022) -- KuaiRand}
+\begin{itemize}
+  \item Random videos inserted into Kuaishou recommendation feeds give feedback on randomly exposed items.
+  \item This removes the logging policy's influence on which items are shown, but requires an intervention on a live platform.
+  \item \textbf{Implication:} Yambda offers provenance labels for ordinary logs instead of random exposure.
+\end{itemize}
+\end{block}
+\end{frame}
+
+% Slide 6 -- 45 seconds
+\begin{frame}{Why Yambda?}
+\begin{block}{Ploshkin et al. (2025) -- Yambda-5B}
+\begin{itemize}
+  \item 4.79 billion interactions from 1 million users across 9.39 million tracks.
+  \item Per-event \texttt{is\_organic} flag, a global temporal split protocol and baseline results.
+  \item The authors list organic vs.\ algorithmic interaction analysis as future work; the official benchmark does not use the flag for training or evaluation.
+\end{itemize}
+\end{block}
+
+\begin{alertblock}{Our dataset choice}
+We use Yambda-50M, a 1/100 sample of users, to keep the project manageable. Users differ strongly: the organic share of positive listens ranges from 7\% (10th percentile) to 99\% (90th percentile).
+\end{alertblock}
+\end{frame}
+
+% Slide 7 -- 35 seconds
+\begin{frame}{Research gap and our contribution}
+\small
+\begin{block}{What the literature establishes}
+\begin{itemize}
+  \item Recommenders shape the behaviour that is later used for training and evaluation.
+  \item Repeated feedback can amplify popularity bias and reduce diversity.
+  \item Exposure and temporal evaluation design matter, but feedback-loop studies are mostly simulations.
+\end{itemize}
+\end{block}
+
+\begin{block}{What we will test on real logged data}
+\begin{itemize}
+  \item Train on all events, organic-only events, a size-matched random sample, and down-weighted recommendation-driven events.
+  \item Evaluate each on all, organic and recommendation-driven test targets.
+  \item Compare accuracy, coverage and popularity across user groups. Organic is not assumed to be unbiased.
+\end{itemize}
+\end{block}
+
+\centering
+\textbf{Does interaction provenance help us train and evaluate better recommenders?}
+\end{frame}
+
+% References -- not included in the five-minute spoken presentation
+\begin{frame}[allowframebreaks]{References}
+\tiny
+\begin{thebibliography}{99}
+
+\bibitem{chaney2018}
+A. J. B. Chaney, B. M. Stewart, and B. E. Engelhardt.
+\newblock How Algorithmic Confounding in Recommendation Systems Increases Homogeneity and Decreases Utility.
+\newblock \emph{Proceedings of the 12th ACM Conference on Recommender Systems (RecSys '18)}, pp.\ 224--232, 2018. doi:10.1145/3240323.3240370
+
+\bibitem{mansoury2020}
+M. Mansoury, H. Abdollahpouri, M. Pechenizkiy, B. Mobasher, and R. Burke.
+\newblock Feedback Loop and Bias Amplification in Recommender Systems.
+\newblock \emph{Proceedings of the 29th ACM International Conference on Information \& Knowledge Management (CIKM '20)}, pp.\ 2145--2148, 2020. doi:10.1145/3340531.3412152
+
+\bibitem{ji2023}
+Y. Ji, A. Sun, J. Zhang, and C. Li.
+\newblock A Critical Study on Data Leakage in Recommender System Offline Evaluation.
+\newblock \emph{ACM Transactions on Information Systems}, 41(3), 75:1--75:27, 2023. doi:10.1145/3569930
+
+\bibitem{gao2022}
+C. Gao, S. Li, Y. Zhang, J. Chen, B. Li, W. Lei, P. Jiang, and X. He.
+\newblock KuaiRand: An Unbiased Sequential Recommendation Dataset with Randomly Exposed Videos.
+\newblock \emph{Proceedings of the 31st ACM International Conference on Information \& Knowledge Management (CIKM '22)}, pp.\ 3953--3957, 2022. doi:10.1145/3511808.3557624
+
+\bibitem{ploshkin2025}
+A. Ploshkin, V. Tytskiy, A. Pismenny, et al.
+\newblock Yambda-5B --- A Large-Scale Multi-Modal Dataset for Ranking and Retrieval.
+\newblock \emph{Proceedings of the 19th ACM Conference on Recommender Systems (RecSys '25)}, pp.\ 894--901, 2025. doi:10.1145/3705328.3748163
+
+\bibitem{klimashevskaia2024}
+A. Klimashevskaia, D. Jannach, M. Elahi, and C. Trattner.
+\newblock A Survey on Popularity Bias in Recommender Systems.
+\newblock \emph{User Modeling and User-Adapted Interaction}, 34(5), pp.\ 1777--1834, 2024. doi:10.1007/s11257-024-09406-0
+
+\bibitem{chen2023}
+J. Chen, H. Dong, X. Wang, F. Feng, M. Wang, and X. He.
+\newblock Bias and Debias in Recommender System: A Survey and Future Directions.
+\newblock \emph{ACM Transactions on Information Systems}, 41(3), 2023. doi:10.1145/3564284
+
+\end{thebibliography}
+\end{frame}
+
+\end{document}

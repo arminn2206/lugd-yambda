@@ -1,0 +1,44 @@
+{
+  "grid": [
+    {
+      "iterations": 10,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.053466668941432,
+      "seconds": 65
+    },
+    {
+      "iterations": 10,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.05337380130069233,
+      "seconds": 75
+    },
+    {
+      "iterations": 10,
+      "regularization": 1.0,
+      "val_NDCG@100": 0.05322108118152981,
+      "seconds": 71
+    },
+    {
+      "iterations": 30,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.053457939890270555,
+      "seconds": 115
+    },
+    {
+      "iterations": 30,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.05348364381860924,
+      "seconds": 118
+    },
+    {
+      "iterations": 30,
+      "regularization": 1.0,
+      "val_NDCG@100": 0.053457644546935995,
+      "seconds": 113
+    }
+  ],
+  "best": {
+    "iterations": 30,
+    "regularization": 0.1
+  }
+}

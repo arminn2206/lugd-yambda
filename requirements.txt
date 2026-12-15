@@ -1,0 +1,7 @@
+polars>=1.0
+duckdb>=1.0
+numpy
+scipy
+matplotlib
+implicit>=0.7
+huggingface_hub

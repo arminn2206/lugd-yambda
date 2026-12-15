@@ -1,0 +1,4 @@
+data/raw/
+data/processed/
+results/baselines/*.npy
+__pycache__/

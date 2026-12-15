@@ -1,0 +1,31 @@
+{
+  "listens_null_counts": {
+    "uid": 0,
+    "item_id": 0,
+    "timestamp": 0,
+    "is_organic": 0,
+    "played_ratio_pct": 0
+  },
+  "played_ratio_pct_min": 0,
+  "played_ratio_pct_max": 159,
+  "share_played_ratio_over_100": 0.004694600571258719,
+  "timestamp_min_s": 0,
+  "timestamp_max_s": 26000000,
+  "timestamp_span_days": 300.9259259259259,
+  "share_timestamps_multiple_of_5": 1.0,
+  "track_length_seconds_min": 5,
+  "track_length_seconds_max": 2495,
+  "share_listens_that_are_listen_plus": 0.6335494800075373,
+  "listen_plus_rows_at_exactly_50pct": 68887,
+  "exact_duplicate_listen_rows": 225625,
+  "total_distinct_users_all_event_types": 10000,
+  "test_events_on_tracks_unseen_in_train_share": 0.012403690668695901,
+  "test_users": 4599,
+  "test_users_with_organic_target": 3238,
+  "test_users_with_rec_target": 2858,
+  "test_users_with_both": 1497,
+  "test_users_without_organic_training_event": 136,
+  "train_organic_listen_plus_events": 14047262,
+  "train_share_of_listens_on_top1pct_tracks": 0.4340424238470804,
+  "train_share_of_listens_on_top20pct_tracks": 0.9271618768021973
+}
