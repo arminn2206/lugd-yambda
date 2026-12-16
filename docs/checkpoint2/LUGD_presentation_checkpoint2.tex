@@ -1,0 +1,166 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{array}
+
+\title[LUGD Checkpoint 2]{Organic vs. Recommendation-Driven Feedback on Yambda-50M}
+\subtitle{Checkpoint 2: Dataset Analysis, Baselines, and Initial RQ1 Results}
+\author{Armin Memišević \and Kanita Tafro}
+\institute{Learning from User-Generated Data}
+\date{December 17, 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% Slide 1: Progress since checkpoint 1
+\begin{frame}{1. Progress Since Checkpoint 1}
+  \begin{itemize}
+    \item \textbf{Topic Approved:} Study of organic vs.\ recommendation-driven interactions on Yambda-50M (RQ1--RQ3) approved by the TA.
+    \item \textbf{Preprocessing \& Task 2 Complete:} Filtered to \texttt{Listen+} ($\ge 50\%$ track played), applied the official temporal split, built $T_{\text{all}}$, $T_{\text{org}}$, and $T_{\text{rec}}$, and produced statistics, quality checks, and bias analyses.
+    \item \textbf{First Baselines \& RQ1 Analysis:} Ran Random, MostPop, DecayPop, and iALS across all target sets; verified metric definitions against official Yambda code; ran paired bootstrap confidence intervals (95\% CI), including on the same 1,497 users.
+    \item \textbf{Public Repository:} Code and results are in \texttt{https://github.com/arminn2206/lugd-yambda}. Raw data is not committed because \texttt{listens.parquet} is 369\,MB (above GitHub's 100\,MB limit); a download script is provided instead.
+  \end{itemize}
+\end{frame}
+
+% Slide 2: Data and split
+\begin{frame}{2. Data and Temporal Split}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Preprocessing \& Split}
+      \begin{itemize}
+        \item \textbf{\texttt{Listen+}:} At least 50\% of the track played (63.4\% of listens; 29,439,278 \texttt{Listen+} events before split).
+        \item \textbf{Temporal Split:} 300 days of training, a 30-minute gap, and a 1-day test window (plus 1 validation day).
+        \item \textbf{Test Target Sets:}
+          \begin{itemize}
+            \item $T_{\text{all}}$: All test-day \texttt{Listen+} events (4,599 users).
+            \item $T_{\text{org}}$: Organic test targets (3,238 users).
+            \item $T_{\text{rec}}$: Recommendation-driven test targets (2,858 users).
+            \item 1,497 test users have both target types.
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Key Counts (\texttt{Listen+} Only)}
+      \vspace{0.3em}
+      \begin{table}
+        \centering
+        \scriptsize
+        \begin{tabular}{lrrr}
+          \toprule
+          \textbf{Split} & \textbf{\texttt{Listen+} Events} & \textbf{Users} & \textbf{Organic Share} \\
+          \midrule
+          Train (300d) & 29,280,230 & 9,208 & 47.98\% \\
+          Test (1d) & 157,695 & 4,599 & 46.78\% \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+      \vspace{0.2em}
+      \textbf{Data Quality Notes}
+      \begin{itemize}
+        \item No missing values across 47,790,449 events (10,000 users).
+        \item 225,625 exact duplicate listen rows (0.49\%), kept as in official code.
+        \item 1.24\% of test events are on tracks unseen in training.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 3: Statistics and biases
+\begin{frame}{3. Dataset Statistics and Potential Biases}
+  \begin{columns}[T]
+    \begin{column}{0.325\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{fig2_track_popularity_long_tail.png}
+      \vspace{0.2em}
+      \scriptsize
+      \textbf{Long Tail:} Top 1\% of tracks receive 43\% of training \texttt{Listen+} events; top 20\% receive 93\%.
+    \end{column}
+    \begin{column}{0.325\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{fig4_user_organic_share.png}
+      \vspace{0.2em}
+      \scriptsize
+      \textbf{User Organic Share:} 10th pct 7.3\%, median 53.9\%, 90th pct 98.8\% across training users.
+    \end{column}
+    \begin{column}{0.325\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{fig6_popularity_by_source.png}
+      \vspace{0.2em}
+      \scriptsize
+      \textbf{Popularity by Source:} Median track popularity is 593 (organic) vs.\ 620 (recommendation-driven).
+    \end{column}
+  \end{columns}
+\end{frame}
+% Slide 4: First results
+\begin{frame}{4. First RQ1 Results (Condition C1: All \texttt{Listen+})}
+  \begin{columns}[T]
+    \begin{column}{0.43\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{fig7_rq1_first_results.png}
+      \vspace{0.2em}
+      \scriptsize
+      Columns represent different user groups; compare models within one column, not across columns. Our $T_{\text{all}}$ baselines reproduce Table 6 of the Yambda paper (with the paper's metric version); the figure uses the current official metrics.
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \textbf{iALS vs.\ DecayPop (Paired Bootstrap, 95\% CI)}
+      \vspace{0.2em}
+      \begin{table}
+        \centering
+        \scriptsize
+        \setlength{\tabcolsep}{4pt}
+        \begin{tabular}{lcc}
+          \toprule
+          \textbf{Set} & \textbf{NDCG@10} & \textbf{NDCG@100} \\
+          \midrule
+          $T_{\text{all}}$ & +50\% {[}+0.0092, +0.0159{]} & +70\% {[}+0.0191, +0.0245{]} \\
+          $T_{\text{org}}$ & +14\% {[}$-0.0003$, +0.0077{]} (n.s.) & +28\% {[}+0.0063, +0.0134{]} \\
+          $T_{\text{rec}}$ & +100\% {[}+0.0111, +0.0178{]} & +111\% {[}+0.0221, +0.0275{]} \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+      \vspace{-0.4em}
+      {\tiny Relative gain of iALS over DecayPop; brackets: 95\% CI of the absolute NDCG difference.}
+      \vspace{0.1em}
+      \scriptsize
+      \begin{itemize}
+        \item On $T_{\text{org}}$ at NDCG@10, iALS vs.\ DecayPop is not significant (on the 1,497 shared users: $-0.0018$, 95\% CI {[}$-0.0078$, +0.0038{]}).
+        \item Findings are consistent with the hypothesis that part of iALS's measured advantage comes from predicting what the old recommender would show.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 5: Limitations and next steps
+\begin{frame}{5. Limitations and Next Steps}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Current Limitations}
+      \begin{itemize}
+        \item Only one test day evaluated so far.
+        \item ItemKNN and BPR are still missing in condition C1.
+        \item iALS was tuned with a small CPU grid on $T_{\text{all}}$ only (not yet per evaluated target type).
+        \item Whether the model ranking changes on organic targets remains open.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Next Steps}
+      \begin{itemize}
+        \item \textbf{RQ1:} Add ItemKNN and BPR in condition C1.
+        \item \textbf{RQ2:} Run training conditions C2 (organic only), C3 (size-matched random, 3 seeds), and C4 (weighted), applying the 136-user fair-comparison filter where needed.
+        \item \textbf{RQ3:} Compute popularity metrics (ARP and APLT) and analyze results by user group.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
