@@ -36,10 +36,17 @@ def main() -> None:
     models = {
         "MostPop": dict.fromkeys(map(int, users), popularity_list(train, None)),
         "DecayPop": dict.fromkeys(map(int, users), popularity_list(train, tuning["T-all"]["best_hours"])),
+        
     }
     if (OUT / "ials_C1_ranked_users.npy").exists():
         ru, ri = np.load(OUT / "ials_C1_ranked_users.npy"), np.load(OUT / "ials_C1_ranked_items.npy")
         models["iALS"] = dict(zip(ru.tolist(), ri))
+    if (OUT / "itemknn_C1_ranked_users.npy").exists():
+        ru, ri = np.load(OUT / "itemknn_C1_ranked_users.npy"), np.load(OUT / "itemknn_C1_ranked_items.npy")
+        models["ItemKNN"] = dict(zip(ru.tolist(), ri))
+
+    common_users = set.intersection(*[set(m.keys()) for m in models.values()])
+    test = test.filter(pl.col("uid").is_in(list(common_users)))
 
     rng = np.random.default_rng(0)
     rows = []
@@ -88,7 +95,45 @@ def model_gap() -> None:
     with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
         print(df)
 
+def itemknn_gap() -> None:
+    """Paired bootstrap of ItemKNN minus iALS on each target set (all users of that target set).
+
+    This is the leaderboard-flip test. On T-org we expect ItemKNN to be well ahead of iALS;
+    on T-rec we expect iALS to be well ahead of ItemKNN. Both effects should have CIs that
+    exclude zero.
+    """
+    test = pl.read_parquet(PROCESSED / "final_test.parquet")
+    ru_i, ri_i = np.load(OUT / "ials_C1_ranked_users.npy"), np.load(OUT / "ials_C1_ranked_items.npy")
+    ials = dict(zip(ru_i.tolist(), ri_i))
+    ru_k, ri_k = np.load(OUT / "itemknn_C1_ranked_users.npy"), np.load(OUT / "itemknn_C1_ranked_items.npy")
+    itemknn = dict(zip(ru_k.tolist(), ri_k))
+    common_keys = set(ials.keys()) & set(itemknn.keys())
+
+    rng = np.random.default_rng(2)
+    rows = []
+    for tname, flag in [("T-all", None), ("T-org", 1), ("T-rec", 0)]:
+        tgt = test if flag is None else test.filter(pl.col("is_organic") == flag)
+        tgt = tgt.filter(pl.col("uid").is_in(list(common_keys)))
+        for k in KS:
+            a, b = per_user_ndcg(itemknn, tgt, k), per_user_ndcg(ials, tgt, k)
+            common = sorted(set(a) & set(b))
+            diff = np.array([a[u] - b[u] for u in common])
+            boots = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(1000)]
+            rows.append({
+                "target_set": tname, "metric": f"NDCG@{k}", "users": len(diff),
+                "ItemKNN": float(np.mean([a[u] for u in common])),
+                "iALS": float(np.mean([b[u] for u in common])),
+                "ItemKNN_minus_iALS": float(diff.mean()),
+                "relative_gain": float(diff.mean() / np.mean([b[u] for u in common])),
+                "ci95_low": float(np.percentile(boots, 2.5)),
+                "ci95_high": float(np.percentile(boots, 97.5)),
+            })
+    df = pl.DataFrame(rows)
+    df.write_csv(OUT / "rq1_itemknn_vs_ials.csv")
+    with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
+        print(df)
 
 if __name__ == "__main__":
     main()
     model_gap()
+    itemknn_gap()
