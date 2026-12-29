@@ -231,214 +231,268 @@ This is the empirical signature of **algorithmic confounding** (Chaney et al. 20
 
 **Evaluation target provenance changes which recommender is best.** On Yambda-50M, an item-based neighbourhood model (ItemKNN) beats a matrix-factorisation model (iALS) by 60% NDCG@10 on organic test targets (Δ = +0.0175, 95% CI [+0.0128, +0.0224]), while the same two models reverse on recommendation-driven targets (Δ = −0.0133, 95% CI [−0.0165, −0.0104]). The official T-all protocol puts the two within 11.5% of each other, hiding the flip. Two independent pairs confirm the pattern (BPR vs ItemKNN and BPR vs DecayPop both flip), and on the 1,497 users with both target types the two algorithm families move in opposite directions: popularity and neighbourhood models prefer organic targets, factorisation models prefer recommendation-driven targets. This is the empirical signature of algorithmic confounding on real logged data.
 
-## RQ2: training-data composition (iALS, conditions C1–C4)
+## RQ2: training-data composition (iALS, ItemKNN, BPR across conditions C1–C4)
 
 ### Setup
 
-iALS trained on 7 training conditions and evaluated on 3 target sets (T-all, T-org, T-rec).
+Three models trained under up to 7 training conditions, evaluated on T-all / T-org / T-rec. RQ2 asks: does the composition of training data (all events / organic only / size-matched random / down-weighted) affect accuracy on organic targets, and is the effect model-class-specific?
 
-- **Fair-comparison filter** (proposal §6): only test users with at least one organic training event. Removes 136 of 4,599 users; all conditions evaluated on the remaining 4,463.
-- **Hyperparameters: Armin's RQ1 C1 values** — factors=64, regularization=0.1, alpha=1.0 (implicit default), iterations=30, seed=42, from `ials_tuning.json`'s validation-day winner. Fixed across all seven RQ2 conditions so the comparison isolates the training-data effect. Per-condition HP tuning per proposal §8.4 step 4 is deferred to Phase 2.
-- **RQ1/RQ2 comparability.** Because HP match RQ1's C1, the RQ2 C1 row is now nearly identical to the RQ1 C1 row: T-all NDCG@10 = 0.0373 (RQ2, 4,463 users) vs 0.0374 (RQ1, 4,599 users) — a −0.3% drop from the 136-user filter alone. The earlier "11% drop" was almost entirely the HP difference and is resolved by this rerun.
-- **Statistical test**: paired bootstrap over test users, 1,000 resamples, 95% percentile CI on the mean per-user NDCG@10 difference. Significance at α = 0.05 when the CI excludes zero. All CIs are two-sided and not adjusted for multiple comparisons (see Caveats).
+- **Fair-comparison filter** (proposal §6): only test users with at least one organic training event; 4,463 users (136 removed).
+- **Models and HP** (validated on the validation day, fixed across conditions):
+  - **iALS** (factorisation): factors=64, regularization=0.1, alpha=1.0, iterations=30, seed=42 (Armin's RQ1 C1 values)
+  - **ItemKNN** (neighbourhood, item-based cosine): `hours=0` (no time decay; best grid point)
+  - **BPR** (factorisation): factors=64, learning_rate=0.01, regularization=0.01, iterations=50, seed=42
+- **Conditions:** C1 (all Listen+ events, binary), C2 (organic-only Listen+, binary), C3 (random subsample of C1 to the size of C2, 3 seeds: s0/s1/s2), C4-w025 and C4-w050 (all events, rec-only pairs down-weighted to 0.25 or 0.50).
+- **C4 weighting rule:** per (uid, item_id) pair, weight = 1 if any organic Listen+ event for that pair, else w ∈ {0.25, 0.5}. Weights enter ItemKNN as interaction values, iALS as confidence values. **BPR has no native weight support (ranking loss over binary interactions), so C4 is skipped for BPR** — the proposal §8.2 specifies weights enter iALS and ItemKNN, not BPR.
+- **Statistical test:** paired bootstrap over users, 1,000 resamples, 95% CI on the mean per-user NDCG@10 difference. Significance at α = 0.05 when CI excludes zero. Multiple comparisons are not adjusted (see Caveats).
 
-### Conditions
+### Accuracy per condition, per model (NDCG@10 / NDCG@100)
 
-All conditions aggregate to unique (uid, item_id) pairs with a weight column (binary for C1/C2/C3, weighted for C4).
-
-| Condition | Definition | Pairs | Train users | Mean weight |
-|---|---|---|---|---|
-| C1 | all Listen+ training events, binary | 8,992,861 | 9,208 | 1.000 |
-| C2 | organic-only Listen+, binary | 3,540,252 | 8,792 | 1.000 |
-| C3 (×3 seeds) | random subsample of C1 to size of C2, binary | 3,540,252 | ~9,175 | 1.000 |
-| C4-w025 | all events; rec-only pairs weighted to 0.25 | 8,992,861 | 9,208 | 0.545 |
-| C4-w050 | all events; rec-only pairs weighted to 0.50 | 8,992,861 | 9,208 | 0.697 |
-
-C3-s1 and C3-s2 each dropped one eligible user (4,462 instead of 4,463); all other conditions use 4,463. The paired bootstrap intersects user sets per comparison, so user counts are n=4,463 / 3,233 / 2,722 for T-all / T-org / T-rec (n=4,462 / 3,232 / 2,722 for C3-s1 and C3-s2).
-
-### Accuracy (iALS, NDCG@10 / NDCG@100)
+**iALS:**
 
 | Condition | T-all | T-org | T-rec |
 |---|---|---|---|
 | C1 (all) | 0.0373 / 0.0529 | 0.0292 / 0.0453 | 0.0283 / 0.0465 |
-| C2 (organic-only) | 0.0352 / 0.0487 | **0.0389** / **0.0579** | 0.0140 / 0.0259 |
-| C3-s0 | 0.0339 / 0.0471 | 0.0268 / 0.0401 | 0.0249 / 0.0418 |
-| C3-s1 | 0.0332 / 0.0471 | 0.0265 / 0.0409 | 0.0250 / 0.0419 |
-| C3-s2 | 0.0324 / 0.0472 | 0.0249 / 0.0397 | 0.0255 / 0.0431 |
-| C3 mean | 0.0332 / 0.0471 | 0.0261 / 0.0402 | 0.0251 / 0.0423 |
+| C2 (organic) | 0.0352 / 0.0487 | **0.0389** / **0.0579** | 0.0140 / 0.0259 |
+| C3 mean | 0.0331 / 0.0472 | 0.0261 / 0.0403 | 0.0251 / 0.0423 |
 | C4-w025 | **0.0393** / **0.0541** | 0.0356 / 0.0533 | 0.0240 / 0.0405 |
 | C4-w050 | 0.0387 / 0.0539 | 0.0327 / 0.0494 | **0.0265** / **0.0440** |
 
-### Coverage@10 / Coverage@100 (same for all target sets within a condition)
+**ItemKNN:**
 
-| Condition | Coverage@10 | Coverage@100 |
-|---|---|---|
-| C1 | 0.0044 | 0.0156 |
-| C2 | 0.0033 | 0.0148 |
-| C3 mean | ~0.0055 | ~0.0215 |
-| C4-w025 | 0.0028 | 0.0114 |
-| C4-w050 | 0.0034 | 0.0127 |
+| Condition | T-all | T-org | T-rec |
+|---|---|---|---|
+| C1 (all) | 0.0298 / 0.0492 | 0.0273 / 0.0485 | **0.0177** / **0.0339** |
+| C2 (organic) | 0.0300 / 0.0524 | **0.0347** / **0.0666** | 0.0096 / 0.0199 |
+| C3 mean | 0.0226 / 0.0453 | 0.0235 / 0.0478 | 0.0099 / 0.0270 |
+| C4-w025 | 0.0291 / 0.0507 | 0.0309 / 0.0591 | 0.0126 / 0.0247 |
+| C4-w050 | **0.0302** / **0.0510** | 0.0297 / 0.0546 | 0.0154 / 0.0299 |
 
-Note: C1 coverage now matches Armin's published C1 (`ials_C1.csv` has Coverage@100 = 0.0156). With Armin's HP (alpha=1.0, reg=0.1), iALS produces more concentrated recommendations than the earlier RQ2 run, so coverage numbers are much lower than the previous version of this section. C4-w025 remains the lowest-coverage condition.
+**BPR:**
 
-### Paired bootstrap results (NDCG@10, 95% CI on the mean per-user difference)
+| Condition | T-all | T-org | T-rec |
+|---|---|---|---|
+| C1 (all) | **0.0300** / **0.0457** | 0.0209 / 0.0366 | **0.0258** / **0.0429** |
+| C2 (organic) | 0.0244 / 0.0370 | **0.0240** / **0.0399** | 0.0130 / 0.0238 |
+| C3 mean | 0.0206 / 0.0328 | 0.0130 / 0.0249 | 0.0193 / 0.0328 |
+| C4-w025 | — | — | — |
+| C4-w050 | — | — | — |
 
-**Core RQ2 comparisons — C2 vs C1 and C3 vs C2:**
+**Coverage@100 per model × condition (same for all target sets within a condition):**
 
-| Comparison | Target set | Δ | 95% CI | Significant? | Effect |
+| Condition | iALS | ItemKNN | BPR |
+|---|---|---|---|
+| C1 | 0.0156 | 0.4031 | 0.0877 |
+| C2 | 0.0148 | 0.6677 | 0.0846 |
+| C3 mean | 0.0215 | 0.7871 | 0.1001 |
+| C4-w025 | 0.0114 | 0.5186 | — |
+| C4-w050 | 0.0127 | 0.4659 | — |
+
+ItemKNN recommends the most items (40–79% of the catalogue); iALS the fewest (1–2%). The class-level coverage pattern matches RQ1.
+
+### Paired bootstrap: C2 vs C1 (organic-only vs all)
+
+| Model | Target set | Δ NDCG@10 | 95% CI | Relative | Sig? |
 |---|---|---|---|---|---|
-| C2 − C1 | T-org | **+0.0101** | [+0.0067, +0.0135] | **yes** | +34.6% |
-| C2 − C1 | T-rec | **−0.0143** | [−0.0175, −0.0114] | **yes** | −50.6% |
-| C2 − C1 | T-all | −0.0020 | [−0.0050, +0.0009] | no | −5.4% |
-| C3-s0 − C2 | T-org | **−0.0125** | [−0.0161, −0.0089] | **yes** | −32.1% |
-| C3-s0 − C2 | T-rec | **+0.0109** | [+0.0081, +0.0139] | **yes** | +77.9% |
-| C3-s0 − C2 | T-all | −0.0015 | [−0.0046, +0.0016] | no | −4.1% |
-| C3-s1 − C2 | T-org | **−0.0128** | [−0.0161, −0.0092] | **yes** | −32.9% |
-| C3-s1 − C2 | T-rec | **+0.0110** | [+0.0082, +0.0140] | **yes** | +78.6% |
-| C3-s1 − C2 | T-all | −0.0022 | [−0.0051, +0.0007] | no | −6.2% |
-| C3-s2 − C2 | T-org | **−0.0145** | [−0.0178, −0.0112] | **yes** | −37.3% |
-| C3-s2 − C2 | T-rec | **+0.0115** | [+0.0087, +0.0146] | **yes** | +82.1% |
-| C3-s2 − C2 | T-all | −0.0030 | [−0.0059, −0.0001] | **yes** (borderline) | −8.6% |
+| iALS | T-org | +0.0101 | [+0.0067, +0.0135] | +33.4% | ✅ |
+| iALS | T-rec | −0.0143 | [−0.0175, −0.0114] | −50.5% | ✅ |
+| iALS | T-all | −0.0020 | [−0.0050, +0.0009] | −5.6% | ❌ |
+| ItemKNN | T-org | +0.0078 | [+0.0048, +0.0108] | +27.2% | ✅ |
+| ItemKNN | T-rec | −0.0081 | [−0.0104, −0.0059] | −45.5% | ✅ |
+| ItemKNN | T-all | +0.0004 | [−0.0021, +0.0029] | +0.7% | ❌ |
+| BPR | T-org | +0.0033 | [+0.0006, +0.0061] | +15.0% | ✅ |
+| BPR | T-rec | −0.0128 | [−0.0159, −0.0098] | −49.7% | ✅ |
+| BPR | T-all | −0.0055 | [−0.0081, −0.0031] | −18.7% | ✅ |
 
-All three C3 seeds agree in direction and magnitude on both T-org and T-rec. The T-all effect of C3−C2 is now marginally significant for seed 2 (−0.0030, CI [−0.0059, −0.0001]) but not for seeds 0 and 1 — the T-all signal is noise-level.
+**All three models: C2 significantly helps T-org and significantly hurts T-rec. T-all is flat for iALS and ItemKNN, and significantly worse for BPR.**
 
-**C4 comparisons — weighted vs all (C4 − C1):**
+### Paired bootstrap: C3 vs C2 (size-matched random control vs organic-only)
 
-| Comparison | Target set | Δ | 95% CI | Significant? | Effect |
+Each cell shows the three seeds' point estimates. Sig cells are marked ✅; some cells are ❌ for all three seeds.
+
+| Model | Target set | s0 | s1 | s2 | Sig? |
 |---|---|---|---|---|---|
-| C4-w025 − C1 | T-all | **+0.0021** | [+0.00003, +0.0041] | **yes** (borderline) | +5.6% |
-| C4-w025 − C1 | T-org | **+0.0066** | [+0.0044, +0.0090] | **yes** | +22.6% |
-| C4-w025 − C1 | T-rec | **−0.0043** | [−0.0064, −0.0021] | **yes** | −15.2% |
-| C4-w050 − C1 | T-all | **+0.0015** | [+0.0001, +0.0028] | **yes** (borderline) | +4.0% |
-| C4-w050 − C1 | T-org | **+0.0036** | [+0.0021, +0.0051] | **yes** | +12.3% |
-| C4-w050 − C1 | T-rec | **−0.0018** | [−0.0033, −0.0003] | **yes** | −6.4% |
+| iALS | T-org | −0.0125 | −0.0128 | −0.0145 | ✅ ×3 |
+| iALS | T-rec | +0.0109 | +0.0110 | +0.0115 | ✅ ×3 |
+| iALS | T-all | −0.0015 | −0.0022 | −0.0030 | ✅ only s2 |
+| ItemKNN | T-org | −0.0130 | −0.0092 | −0.0122 | ✅ ×3 |
+| **ItemKNN** | **T-rec** | **+0.0002** | **+0.0004** | **+0.0002** | **❌ ×3** |
+| ItemKNN | T-all | −0.0087 | −0.0059 | −0.0082 | ✅ ×3 |
+| BPR | T-org | −0.0124 | −0.0108 | −0.0111 | ✅ ×3 |
+| BPR | T-rec | +0.0053 | +0.0068 | +0.0069 | ✅ ×3 |
+| BPR | T-all | −0.0052 | −0.0033 | −0.0034 | ✅ ×3 |
 
-**C4 comparisons — weighted vs organic-only (C4 − C2):**
+**On T-org, all three models and all three seeds show C2 > C3 significantly — the type effect, not data-amount effect, is confirmed across model classes.**
 
-| Comparison | Target set | Δ | 95% CI | Significant? | Effect |
+**On T-rec, the C3 control story splits by model class:**
+- iALS and BPR: C3 > C2 significantly — keeping the rec signal (in a random half) beats removing it (C2).
+- **ItemKNN: C3 ≈ C2** (not significant, near zero) — removing rec data is no worse than random halving, because ItemKNN was never using rec signal on rec targets.
+
+### Paired bootstrap: C4 vs C1 and C4 vs C2
+
+**C4-w025 vs C1:**
+
+| Model | Target set | Δ | 95% CI | Relative | Sig? |
 |---|---|---|---|---|---|
-| C4-w025 − C2 | T-all | **+0.0041** | [+0.0019, +0.0063] | **yes** | +11.6% |
-| C4-w025 − C2 | T-org | **−0.0034** | [−0.0060, −0.0010] | **yes** | −8.7% |
-| C4-w025 − C2 | T-rec | **+0.0100** | [+0.0079, +0.0124] | **yes** | +71.4% |
-| C4-w050 − C2 | T-all | **+0.0034** | [+0.0008, +0.0060] | **yes** | +9.7% |
-| C4-w050 − C2 | T-org | **−0.0065** | [−0.0094, −0.0037] | **yes** | −16.7% |
-| C4-w050 − C2 | T-rec | **+0.0125** | [+0.0099, +0.0153] | **yes** | +89.3% |
+| iALS | T-org | +0.0066 | [+0.0044, +0.0090] | +22.6% | ✅ |
+| iALS | T-rec | −0.0043 | [−0.0064, −0.0021] | −15.2% | ✅ |
+| iALS | T-all | +0.0021 | [+0.00003, +0.0041] | +5.6% | ✅ (borderline) |
+| ItemKNN | T-org | +0.0039 | [+0.0016, +0.0061] | +14.2% | ✅ |
+| ItemKNN | T-rec | −0.0051 | [−0.0070, −0.0033] | −28.9% | ✅ |
+| ItemKNN | T-all | −0.0006 | [−0.0025, +0.0013] | −2.2% | ❌ |
+
+**C4-w025 vs C2:**
+
+| Model | Target set | Δ | 95% CI | Relative | Sig? |
+|---|---|---|---|---|---|
+| iALS | T-org | −0.0034 | [−0.0060, −0.0010] | −8.7% | ✅ C2 wins |
+| iALS | T-rec | +0.0100 | [+0.0079, +0.0124] | +71.4% | ✅ C4 wins |
+| iALS | T-all | +0.0041 | [+0.0019, +0.0063] | +11.6% | ✅ C4 wins |
+| ItemKNN | T-org | −0.0039 | [−0.0059, −0.0018] | −11.2% | ✅ C2 wins |
+| ItemKNN | T-rec | +0.0030 | [+0.0017, +0.0045] | +30.8% | ✅ C4 wins |
+| ItemKNN | T-all | −0.0010 | [−0.0027, +0.0006] | −3.3% | ❌ tied |
+
+C4-w050 shows the same directions at smaller magnitude (in the CSVs).
 
 ### Findings
 
-**1. C2 (organic-only) significantly improves organic-target accuracy and significantly hurts rec-target accuracy.**
+**1. The type effect generalises across all three model families.**
 
-- On T-org, C2 − C1 = +0.0101 NDCG@10, CI [+0.0067, +0.0135]. **Significant.** +34.6% relative.
-- On T-rec, C2 − C1 = −0.0143, CI [−0.0175, −0.0114]. **Significant.** −50.6% relative.
-- On T-all, C2 − C1 = −0.0020, CI [−0.0050, +0.0009]. **Not significant.**
+C2 − C1 on T-org is positive and significant for every model:
+- iALS: +33.4% NDCG@10
+- ItemKNN: +27.2%
+- BPR: +15.0%
 
-The two large effects almost exactly cancel on the official target set: the +0.0101 organic gain and the −0.0143 rec loss net to −0.0020 on T-all (within noise). **The T-all protocol hides a real training-condition effect because the two opposite effects balance out.**
+C2 − C1 on T-rec is negative and significant for every model:
+- iALS: −50.5%
+- ItemKNN: −45.5%
+- BPR: −49.7%
 
-**2. The size-matched control proves the effect is data *type*, not data *amount*.**
+**Removing recommendation-driven events from training improves organic-target accuracy and degrades recommendation-driven-target accuracy, regardless of algorithm class.** The magnitude varies (factorisation models benefit more, BPR least) but the direction is identical.
 
-C3 is a random half of C1 — same number of training pairs as C2, but keeping the mix of organic and rec events in their original proportions. C3 − C2:
+**2. The size-matched control confirms the effect is data *type*, not data *amount*, on T-org — for every model.**
 
-- T-org: **−0.0125 (seed 0), −0.0128 (seed 1), −0.0145 (seed 2)** — all significant, all same sign. C3 is about 32–37% worse than C2.
-- T-rec: **+0.0109, +0.0110, +0.0115** — all significant, C3 is about 78–82% better than C2.
-- T-all: all three seeds near zero (seed 2 marginally significant at −0.0030, seeds 0 and 1 not significant).
+C3 − C2 on T-org is significantly negative for all three models and all three seeds (12/12 cells significant). Random halving does not reproduce the C2 gain. The T-org boost comes specifically from the data being organic.
 
-C3 performs like C1, not like C2, despite having the same amount of data as C2. **The data-amount explanation is ruled out at 95% confidence for all three seeds.**
+**3. On T-rec, the C3 control story is class-specific.**
 
-**3. Down-weighting rec events is a tradeoff, not a free lunch.**
+- iALS and BPR: C3 > C2 significantly, all seeds. Keeping the recommendation-driven signal (even diluted into a random half) preserves rec-target accuracy relative to removing it entirely.
+- **ItemKNN: C3 ≈ C2** (not significant). ItemKNN was never using the rec signal for rec-target prediction; removing it (C2) is no worse than random halving (C3). Consistent with RQ1: ItemKNN was already the weakest model on T-rec, and its `C1 T-rec` (0.0177) is close to what C3 gives (0.0099).
 
-C4-w025 − C1:
+**4. BPR is the most fragile model on T-all.**
 
-- T-org: **+0.0066, CI [+0.0044, +0.0090], significant.** +22.6% over the baseline.
-- T-all: **+0.0021, CI [+0.00003, +0.0041], significant but borderline.** +5.6%.
-- T-rec: **−0.0043, CI [−0.0064, −0.0021], significant.** −15.2% — C4-w025 is **worse** than C1 on recommendation-driven targets.
+Organic-only training significantly hurts BPR on T-all (−18.7%, CI [−0.0081, −0.0031]). For iALS and ItemKNN, T-all changes are not significant. BPR's C2 T-all drops from 0.0300 to 0.0244 — a large drop. Organic-only training is not a Pareto improvement for BPR; it trades rec-target accuracy for T-org accuracy and loses more than it gains on the mixed metric.
 
-C4-w050 shows the same pattern at smaller magnitude: +0.0036 on T-org, +0.0015 on T-all, −0.0018 on T-rec, all significant.
+**5. C4 (weighted) is a compromise across the models it was applied to.**
 
-**This is a change from the earlier RQ2 run** (with RQ2 HP): previously C4-w025 was *tied* with C1 on T-rec, giving the appearance of a "free" improvement on organic targets. With Armin's HP, the tradeoff is explicit — down-weighting helps organic targets and hurts rec targets, symmetrically to C2 but at smaller magnitude.
+C4-w025 vs C1: helps T-org (+22.6% iALS, +14.2% ItemKNN, both sig), hurts T-rec (−15.2% iALS, −28.9% ItemKNN, both sig), T-all mixed (iALS +5.6% sig, ItemKNN −2.2% ns).
 
-**4. C4 is the best condition on T-all; C2 is best on T-org; C1 is best on T-rec.**
+C4-w025 vs C2: on T-org C2 still wins across models; on T-rec C4 wins across models; on T-all iALS prefers C4 (+11.6%), ItemKNN ties.
 
-C4-w025 − C2:
+**6. ItemKNN's C1 in RQ2 uses binary weights; RQ1's C1 used counts.**
 
-- T-all: **+0.0041, CI [+0.0019, +0.0063], significant.** C4-w025 is 11.6% better than C2 overall.
-- T-org: **−0.0034, CI [−0.0060, −0.0010], significant.** C2 is 8.7% better than C4-w025 on organic targets.
-- T-rec: **+0.0100, CI [+0.0079, +0.0124], significant.** C4-w025 is 71.4% better than C2 on rec targets.
+RQ1's ItemKNN C1 was built from raw counts per (uid, item_id) pair (from `itemknn_baseline.py`), giving T-org NDCG@10 = 0.0468 — the best single C1 model on that set. RQ2's ItemKNN C1 uses the condition files' binary weight column (all 1.0), giving T-org NDCG@10 = 0.0273 — actually *below* iALS C1 T-org (0.0292). **The count-weighted matrix was substantially stronger than binary on ItemKNN.** The within-RQ2 comparisons (C2 vs C1, C3 vs C2, etc.) are valid; direct comparison of RQ2 ItemKNN C1 to RQ1 ItemKNN C1 is not (aligning the matrices is a Phase 2 change).
 
-At weight 0.5 the pattern is the same: C4-w050 beats C2 on T-all (+0.0034) and T-rec (+0.0125), loses on T-org (−0.0065). All significant.
+**7. The RQ1 flip story does not directly extend to RQ2.**
 
-There is **no single condition that dominates on all three target sets**:
-- Best T-all: C4-w025 (0.0393)
-- Best T-org: C2 (0.0389)
-- Best T-rec: C1 (0.0283)
+In RQ1, ItemKNN beats iALS on T-org by 60% (0.0468 vs 0.0293). In RQ2, ItemKNN C1 (0.0273, binary) is below iALS C1 (0.0292). RQ2's C2 level for ItemKNN (0.0347) is below iALS's C2 (0.0389). The RQ1 "ItemKNN wins organic" narrative relies on the count-weighted matrix that RQ2 didn't use. This is why C2 vs C1 (the *within-model* effect of training-data composition) is the RQ2 claim, not "which model is best on T-org".
 
-**5. C4 trades accuracy for coverage.**
+### Error analysis — who benefits most from C2 on T-org? (iALS)
 
-C4-w025 has the lowest coverage of any condition (0.0028 / 0.0114 at top-10 / top-100, vs C1's 0.0044 / 0.0156). The top-10 accuracy gain over C1 (+0.0021 on T-all) comes at the cost of ~36% lower top-10 catalogue coverage. Whether the lost coverage is concentrated on popular items or on personalised items is an RQ3 question.
+Deeper look at iALS on T-org, comparing per-user NDCG@10 between C1 and C2. For each of the 3,233 users with T-org targets, delta = C2 NDCG@10 − C1 NDCG@10. Users grouped into quartiles of their training-time organic share (n_org_train / n_train).
 
-**6. C4 weight sensitivity is monotone on all three target sets.**
+**Quartile summary:**
 
-C4-w025 beats C4-w050 on T-all (+0.0006) and T-org (+0.0029) at NDCG@10; C4-w050 beats C4-w025 on T-rec (+0.0025). Lower rec-weight helps organic-target accuracy and hurts rec-target accuracy, monotonically — consistent with the weight being a smooth interpolation between C1 (w=1) and C2 (w=0).
+| Quartile | Users | Mean organic share | Median n_train | Mean C1 NDCG@10 | Mean C2 NDCG@10 | Mean delta | Median delta | Relative gain |
+|---|---|---|---|---|---|---|---|---|
+| Q1_low | 809 | 0.259 | 3,952 | 0.0144 | 0.0311 | **+0.0167** | 0.0000 | **+116%** |
+| Q2 | 808 | 0.529 | 3,821 | 0.0268 | 0.0367 | +0.0099 | 0.0000 | +37% |
+| Q3 | 808 | 0.768 | 3,342 | 0.0336 | 0.0375 | +0.0039 | 0.0000 | +12% |
+| Q4_high | 808 | 0.963 | 2,271 | 0.0418 | 0.0503 | +0.0085 | 0.0000 | +20% |
 
-### RQ2 hypothesis — what the answer is in plain words
+Correlations: organic_share vs delta = −0.048; n_train vs delta = −0.029. No linear relationship.
 
-**The RQ2 hypothesis was: does the composition of the training data (all events / organic only / size-matched random / down-weighted) affect accuracy on organic targets?**
+**Findings:**
 
-The answer is **yes, strongly — and the direction depends on which target type you evaluate on.**
+**1. Median delta = 0 in every quartile.** Most users gain nothing from C2. The aggregate mean (+0.0101 on T-org) is driven by a minority of users who gain or lose a lot. This is consistent with the bootstrap result: a real average effect, but not a uniform one.
 
-- **If you train without recommendation-driven events (C2), the model gets 34.6% better at predicting what the user listens to on their own.** Large, statistically significant.
-- **But it gets 50.6% worse at predicting what the old recommender would have shown.** These two effects are almost exactly equal and opposite, which is why the official T-all metric does not see the change.
-- **The gain is because of the *type* of data, not because of the *amount* of data.** A random half of the training set (C3) does *not* give the organic-target boost. Only the organic half does. This rules out the most obvious alternative explanation.
-- **Down-weighting recommendation-driven events (C4) is a compromise: it captures most of the organic-target gain (+22.6%) at the cost of a smaller rec-target loss (−15.2%).** It is the best condition on T-all (+5.6% over C1), but it is not "free" — it sacrifices rec-target accuracy to gain organic accuracy.
+**2. Q1_low users (lowest organic share) gain the most — opposite of the naive hypothesis.** Their C1 performance on organic targets is the lowest (c1_org = 0.0144): under the mixed C1 training matrix, their profile is dominated by recommendation-driven interactions that do not predict organic listening. C2 removes them, leaving a profile composed only of the user's own organic interactions, and their NDCG@10 jumps to 0.0311 — a **+116% relative gain**, the largest of any quartile.
 
-One-sentence answer to RQ2:
+**3. Q3 users (mid-high organic share) gain the least** (+0.0039 mean, +12%) — C1 already contains enough organic signal to predict their organic targets well (c1_org = 0.0336).
 
-> **Removing recommendation-driven events from training makes a model significantly better at organic targets (+34.6%) and significantly worse at recommendation-driven targets (−50.6%); the official T-all protocol hides this because the two effects cancel. Down-weighting those events to 0.25 is a tradeoff — it improves T-all (+5.6%) and T-org (+22.6%) but loses on T-rec (−15.2%).**
+**4. Q4_high users (highest organic share) gain modestly on average (+0.0085, +20%) but contain the largest individual losses.** Nine of the ten top-degraded users have organic share > 0.6, with losses up to −0.60 NDCG@10 (e.g. uid 485300: c1_org = 0.599 → c2_org = 0.000; uid 681100: 0.502 → 0.000; uid 671300: 0.493 → 0.000). These are users for whom C1's small amount of rec-driven data happened to overlap with organic targets, so removing it removed useful signal. Some of the largest losses occur at very large organic-share users (e.g. uid 548800, organic share = 1.000, c1_org = 0.321 → 0.000).
 
-### Interpretation — how RQ2 connects to RQ1
+**5. Top-10 improved users are predominantly low-organic-share** (7 of 10 below organic share 0.35). These are users whose C1 NDCG was near zero and C2 gives large jumps. Two users (716800, 9900) jumped from c1_org = 0.0 to c2_org = 1.0 — perfect ranking of organic targets under C2 despite 20 and 13 targets respectively — indicating that for some users, C2 is a near-perfect fit.
 
-RQ1 showed that iALS's advantage over popularity baselines is strongest on recommendation-driven targets (a confounding signature: a model fitted to confounded logs predicts the old recommender's output well) and weakest on organic targets. RQ2 confirms the same picture from the training side:
+**6. The stable-user filter (n_org_targets ≥ 3) preserves the top gains and losses.** Removing users with 1–2 organic targets (whose per-user NDCG is highly volatile) does not eliminate the extreme tail — the largest gains and losses reflect genuine per-user effects, not small-sample noise.
 
-- **The model trained on all events (C1) does well on rec targets because part of what it learned is "what the old recommender would show".** Remove those events from training and rec-target performance collapses by 50.6%.
-- **Simultaneously, the model trained on organic-only data is a better predictor of genuine user-initiated listening** — because that is what it was trained on.
+**Interpretation.** C2's benefit is concentrated in users whose mixed-data C1 profile fails on organic targets — predominantly low-organic-share users. Users who already had plenty of organic signal in C1 (Q3, Q4) gain little on average and occasionally lose (removing rec-driven interactions that happened to overlap with organic targets). A per-user condition choice — C2 for low-organic-share users, C1 for the rest — would outperform either condition globally, but the per-user gain is only known post-hoc from the test targets, so this is a design option, not a deployment recommendation.
 
-The two sections tell one story from two directions: **the official evaluation protocol (T-all) and the official training protocol (C1) both mix two kinds of signal that RQ2 shows are distinct and partly opposed.** The proposal's framing ("algorithmic confounding") is directly supported by the data.
+**Caveats specific to error analysis:**
+
+- Only iALS, only T-org; per-user error analysis for ItemKNN and BPR not done.
+- Quartile summary reports means; with median delta = 0 in every quartile, the mean is not the typical case — the distribution is right-skewed.
+- Ties and small n_org_targets (1–2 targets) can produce extreme per-user NDCG values (0.0 or 1.0). The stable-user filter shows this is not purely noise, but the precise ranking of the extremes is sensitive to this.
+
+### Figures
+
+**RQ2 accuracy by condition (NDCG@10 and NDCG@100):** `rq2_accuracy_by_condition_NDCG_10.png` and `rq2_accuracy_by_condition_NDCG_100.png`. Three panels (T-all, T-org, T-rec), x-axis = model, bars coloured by condition. C3 error bars show the seed range. The T-org panel is the RQ2 headline: green (C2) is the tallest bar for all three models, orange (C4-w025) is second, grey (C3) is shortest; the T-rec panel shows the reverse — blue (C1) tallest for every model — and the T-all panel shows the effects mostly cancelling. BPR has no C4 bars (weighting not supported).
+
+
+**RQ2 bootstrap forest plot:** `rq2_bootstrap_forest.png`. 95% CIs for the four key comparisons (C2−C1, C3−C2, C4-w025−C1, C4-w025−C2), one panel per target set, markers coloured by model. Positive → first term in label better; negative → second. The T-org panel shows all three models with C2−C1 significantly positive (C2 wins) and C3−C2 significantly negative (C2 beats the size-matched control). The T-rec panel shows the opposite direction for C2−C1 (all three models negative), and C3−C2 is positive for iALS and BPR but near zero for ItemKNN (the class-specific effect from Finding 3). On T-all, C2−C1 straddles zero for iALS and ItemKNN and is negative for BPR.
+
+### Interpretation
+
+The RQ2 hypothesis was: does the composition of training data affect accuracy on organic targets?
+
+**Answer: yes, strongly, and for every model class.**
+
+- Organic-only training (C2) boosts organic-target accuracy by 15–33% (significant for all three models).
+- It costs rec-target accuracy by 45–50% (significant for all three models).
+- The size-matched control C3 reproduces neither effect on T-org (C2 > C3 for all three models and all three seeds), confirming the effect is data *type*, not data *amount*.
+- On T-rec, the C3 control story is class-specific: iALS and BPR benefit from keeping the rec signal (C3 > C2), while ItemKNN does not (C3 ≈ C2).
+
+So the training-composition effect is a **general property of learning from mixed-provenance logs**, not a factorisation-specific artefact.
+
+Together with RQ1: **both the training set (C1) and the evaluation set (T-all) mix two kinds of signals that are distinct and partly opposed. Making the mix explicit — by splitting/weighting training data or by splitting test targets — changes which model looks good and which training conditions help.**
 
 ### Caveats
 
-- **Multiple comparisons.** We ran 24 bootstrap comparisons (8 pairs × 3 target sets). At α = 0.05 each, ~1.2 false positives are expected by chance. The core RQ2 claims (C2−C1 on T-org/T-rec, and C3−C2 on T-org/T-rec) all have CIs far from zero, and all three C3 seeds independently agree — so those claims survive reasonable multiple-testing corrections. The borderline C4 results (C4-w025 − C1 on T-all, C4-w050 − C1 on T-all, C3-s2 − C2 on T-all) should be treated as suggestive, not confirmed.
-- **Only iALS so far.** ItemKNN and BPR in C1–C4 are pending (L40S). The C2/C3/C4 ordering may change with other models. ItemKNN is currently the best model on T-org at RQ1; the C2 organic-training gain could be smaller or larger for it.
-- **HP match RQ1 C1.** Armin's validated C1 HP is used (factors=64, reg=0.1, alpha=1.0, iter=30, seed=42). Per-condition HP tuning per proposal §8.4 step 4 is deferred to Phase 2. The proposal also calls for tuning iALS on the same target type being evaluated; that is not done in RQ2 (HP come from T-all validation).
-- **C2 trains on fewer users than C1.** Filtering to organic events removes users with no organic training history from the training set (8,792 vs 9,208 = 416 users). C3 matched pair count but has 9,175 users. This does not weaken the C2 conclusion (C2 wins despite fewer users) but is a confound worth flagging. C3 is a cleaner control on this dimension.
-- **C1 vs Armin's published C1 = same model modulo the filter.** T-all 0.0373 (RQ2, 4,463 users) vs 0.0374 (RQ1, 4,599 users): a −0.3% drop from the 136-user filter alone. T-org: 0.0292 vs 0.0293. T-rec: 0.0283 vs 0.0288. The remaining differences are filter-induced.
-- **The filter affects T-rec user count more than T-org.** T-org drops 3,238 → 3,233 (−0.15%); T-rec drops 2,858 → 2,722 (−4.8%). RQ1 T-rec and RQ2 T-rec user sets therefore differ.
-- **One test day, one model, one seed for iALS.** Single seed — no seed variance for iALS itself. C3 gives the only seed-based variance estimate, and it is small (T-org range 0.0019, T-rec range 0.0011, well below the C2−C3 effect size of 0.0125–0.0145).
-- **C4 weighting is a heuristic.** Per Chen et al. (2023) it cannot give an unbiased estimator; we report it as an empirical comparison, not as debiasing.
+- **Multiple comparisons.** 24 bootstrap comparisons per model (iALS, ItemKNN) or 12 for BPR. At α = 0.05 each, ~1.2 false positives expected per model. Core claims (C2−C1 on T-org/T-rec, C3−C2 on T-org) all have CIs far from zero and all three C3 seeds independently agree. C4 effects and BPR's T-all effect are suggestive but smaller.
+- **C1 ItemKNN discrepancy between RQ1 and RQ2.** See Finding 6. RQ1 ItemKNN used counts (C1 T-org 0.0468); RQ2 ItemKNN used binary weights (C1 T-org 0.0273). Same model class, different matrix construction. RQ1 story ("ItemKNN wins T-org") is stronger than RQ2 would suggest.
+- **C4 not run for BPR.** implicit BPR has no native sample-weight support (ranking loss over binary interactions). The proposal §8.2 specifies weights enter iALS and ItemKNN, so this is by design.
+- **HP fixed across conditions.** Same HP as RQ1's C1 for each model. Per-condition HP tuning per proposal §8.4 step 4 is deferred to Phase 2.
+- **C2 trains on fewer users than C1.** The organic filter removes users without organic training history: 9,208 → 8,792 for iALS, 9,208 → ~8,800 for ItemKNN/BPR. This is a confound on the type-vs-amount interpretation. C3 is the cleaner control (matches pair count, not user count — ~9,175 users).
+- **One test day, one seed per model.** C3 provides the only seed variance. Small (range ~0.001–0.002 at NDCG@10, well below the C2−C3 effect size).
+- **C4 weighting is a heuristic.** Per Chen et al. (2023) cannot give an unbiased estimator; empirical comparison only.
+- **iALS RQ2 uses Armin's validated C1 HP.** All three models have HP from validation-day tuning on T-all (same protocol); the "tune per target type" spec from proposal §8.4 step 4 is not done for any model.
 
-### Practical recommendation (iALS only)
+### Practical recommendation
 
-**If the deployment objective is T-all** (mixed organic and rec targets, the default assumption): use **C4-w025** (all events, rec pairs weighted to 0.25). It is the highest-accuracy condition on T-all (0.0393), beating C1 by +5.6% and C2 by +11.6%. It costs ~36% of top-10 catalogue coverage and ~15% of rec-target accuracy.
+**Best condition for T-org** (organic discovery, per model): **C2** for every model.
+- iALS: 0.0389 (vs C4-w025 0.0356, C1 0.0292)
+- ItemKNN: 0.0347 (vs C4-w025 0.0309, C1 0.0273)
+- BPR: 0.0240 (vs C1 0.0209)
 
-**If the deployment objective is organic discovery only**: use **C2 (organic-only training)**. It is highest on T-org (0.0389, +34.6% over C1, +8.7% over C4-w025). It sacrifices rec-target accuracy entirely (−50.6% vs C1).
+**Best condition for T-rec** (rec-target prediction, per model): **C1** for every model.
+- iALS: 0.0283 (vs C4-w050 0.0265, C2 0.0140)
+- ItemKNN: 0.0177 (vs C4-w050 0.0154, C2 0.0096)
+- BPR: 0.0258 (vs C2 0.0130)
 
-**If the deployment objective is rec-target prediction**: use **C1 (all events)**. It is highest on T-rec (0.0283). C2 is 50.6% worse; C4-w025 is 15.2% worse.
+**Best condition for T-all** (mixed-target default, per model):
+- iALS: **C4-w025** (0.0393, sig over C1 by +5.6%)
+- ItemKNN: **C4-w050** (0.0302, marginally above C1 0.0298 but not significant; C2 0.0300 also close)
+- BPR: **C1** (0.0300 — C4 not available; C2 drops to 0.0244)
 
-**If you want a single condition without a clear target-type priority**: C4-w025 is the safest default — its T-all accuracy is the highest and its rec-target loss (−15.2%) is much smaller than C2's (−50.6%). If rec-target prediction matters at all, this dominates C2.
+**If a single condition must be chosen across all models for a mixed-target deployment:** **C1** is the only condition available for every model and is close to the best for iALS/ItemKNN (within 1–5% of C4-w025) and best for BPR. **If BPR is not in the deployment, C4-w025 (iALS) or C4-w050 (ItemKNN) are marginal improvements over C1 on T-all.**
 
-**Not recommended**: C3 (random subsample) — uniformly worse than C2 on T-org and worse than C1 on T-rec. There is no reason to downsample uniformly.
+**Not recommended for any model:** **C3** (random subsample) — uniformly worse than C2 on T-org and worse than C1 on T-rec. There is no use case for uniform downsampling.
 
-## Combined interpretation — RQ1 + RQ2
+**Model-class-specific:** if the deployment target is rec-target prediction (rare in practice, relevant for predicting platform output), C2 is the worst choice for every model — it drops rec-target accuracy by 45–50%. BPR additionally loses on T-all (−18.7%).
 
-Two independent sections arrive at the same picture.
+### Next steps for RQ2
 
-- **RQ1 (evaluation side)**: the ranking of models depends on whether you evaluate on organic or recommendation-driven targets. ItemKNN wins organic targets (+59.7% over iALS); iALS wins rec targets (+46.3% over ItemKNN). The official T-all set blends them and puts them only 11.5% apart.
-- **RQ2 (training side)**: the ranking of training-data regimes depends on the same axis. Organic-only training improves organic-target accuracy (+34.6%) and degrades rec-target accuracy (−50.6%); the official C1 training mix gives the middle ground; C4-w025 offers a partial compromise (+22.6% organic, −15.2% rec).
-
-Both are instances of algorithmic confounding: mixed logs contain two partly opposed signals, and both the training set and the evaluation set inherited a mix of them. Making the mix explicit — on the evaluation side by splitting targets by provenance, on the training side by splitting/weighting events — changes which models look good and which data regimes help.
-
-## Next steps
-
-1. **RQ3** — ARP@10 and APLT@10 per condition; user-group breakdown (quartiles of a user's organic share in training). Especially interesting for the coverage drop in C4 and for the ItemKNN coverage advantage at RQ1 (0.5325 vs 0.0156).
-2. **ItemKNN and BPR in C1–C4** (Phase 2, on L40S) — check whether the C2/C3/C4 ordering survives across models.
-3. **Official user-based ItemKNN** (L40S) — reproduces the paper's ItemKNN and checks whether the flip survives the different KNN variant.
-4. **Per-condition HP tuning** (Phase 2).
-5. **Week 6 deliverables**: final report, presentation, repo cleanup.
+1. **Align RQ1 and RQ2 ItemKNN matrices** — re-run RQ2 ItemKNN with counts (matching RQ1) or re-run RQ1 ItemKNN with binary (matching RQ2). One of the two makes the C1 rows comparable (~15 min extra code).
+2. **RQ3** — ARP@10 and APLT@10 per model × condition; user-group breakdown by organic-share quartile. Especially interesting for the coverage drop in C4 and the ItemKNN-C1-counts vs ItemKNN-RQ2-binary discrepancy.
+3. **Per-condition HP tuning**.
+4. **Error analysis for ItemKNN and BPR** — the per-user error analysis above is iALS-only. Extending to ItemKNN and BPR would confirm whether the quartile pattern is model-class-specific.

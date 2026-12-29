@@ -1,17 +1,39 @@
 """Paired bootstrap comparisons across training conditions (RQ2).
 
-Compares condition pairs on each target set, paired on the same eligible users.
-Uses the ranked .npy files saved by rq2_als.py.
+Usage:
+  python rq2_compare.py                          # iALS (default)
+  python rq2_compare.py --model itemknn
+  python rq2_compare.py --model bpr
+
+Reads .npy files from results/rq2, results/rq2_itemknn, or results/rq2_bpr
+respectively, and writes rq2_bootstrap.csv, rq2_bootstrap_itemknn.csv, or
+rq2_bootstrap_bpr.csv into the same directory.
 """
+import argparse
 from pathlib import Path
+
 import numpy as np
 import polars as pl
 
-from config import PROCESSED, KS
-from metrics import per_user_ndcg   # see note below
+from config import PROCESSED, KS, RESULTS
+from metrics import per_user_ndcg
 
 CONDITIONS = PROCESSED / "conditions"
-OUT = Path("../results/rq2")
+
+_ap = argparse.ArgumentParser()
+_ap.add_argument("--model", choices=["ials", "itemknn", "bpr"], default="ials")
+_ARGS = _ap.parse_args()
+
+if _ARGS.model == "ials":
+    OUT = RESULTS / "rq2"
+    OUT_CSV = OUT / "rq2_bootstrap.csv"
+elif _ARGS.model == "itemknn":
+    OUT = RESULTS / "rq2_itemknn"
+    OUT_CSV = OUT / "rq2_bootstrap_itemknn.csv"
+else:
+    OUT = RESULTS / "rq2_bpr"
+    OUT_CSV = OUT / "rq2_bootstrap_bpr.csv"
+
 
 TARGET_SETS = {"T-all": None, "T-org": 1, "T-rec": 0}
 
@@ -62,6 +84,12 @@ def main():
 
     rows = []
     for cond_a, cond_b, label in COMPARISONS:
+        # automatically skip C4 comparisons for BPR (no C4 files)
+        if not (OUT / f"{cond_a}_ranked_users.npy").exists():
+            continue
+        if not (OUT / f"{cond_b}_ranked_users.npy").exists():
+            continue
+        
         ranked_a = load_ranked(cond_a)
         ranked_b = load_ranked(cond_b)
         for set_name, flag in TARGET_SETS.items():
@@ -81,8 +109,8 @@ def main():
                   f"CI=[{bs['ci_lo']:+.4f},{bs['ci_hi']:+.4f}] "
                   f"n={bs['n_users']}", flush=True)
 
-    pl.DataFrame(rows).write_csv(OUT / "rq2_bootstrap.csv")
-    print(f"\nSaved {OUT / 'rq2_bootstrap.csv'}")
+    pl.DataFrame(rows).write_csv(OUT_CSV)
+    print(f"\nSaved {OUT_CSV}")
 
 
 if __name__ == "__main__":
