@@ -74,6 +74,27 @@ def evaluate(ranked, targets, num_train_items, ks=(10, 100), legacy=False) -> di
     res["users"] = int(len(lengths))
     return res
 
+def per_user_ndcg(ranked, test, k=10):
+    """Return dict uid -> NDCG@k on the user's test targets."""
+    # ranked: dict uid -> np.array of top-N item ids
+    # test:   polars df with uid, item_id (already filtered to target set)
+    from collections import defaultdict
+    targets = defaultdict(set)
+    for u, i in zip(test["uid"].to_list(), test["item_id"].to_list()):
+        targets[u].add(i)
+    out = {}
+    for u, tgt in targets.items():
+        if u not in ranked:
+            continue
+        rec = ranked[u][:k]
+        dcg = 0.0
+        for pos, item in enumerate(rec):
+            if item in tgt:
+                dcg += 1.0 / np.log2(pos + 2)
+        ideal_hits = min(len(tgt), k)
+        idcg = sum(1.0 / np.log2(pos + 2) for pos in range(ideal_hits))
+        out[u] = dcg / idcg if idcg > 0 else 0.0
+    return out
 
 if __name__ == "__main__":
     # Tiny hand-checked example.
