@@ -1,0 +1,60 @@
+{
+  "grid": [
+    {
+      "iterations": 20,
+      "learning_rate": 0.01,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.04430617781332162,
+      "seconds": 195
+    },
+    {
+      "iterations": 20,
+      "learning_rate": 0.01,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.027241593241521818,
+      "seconds": 186
+    },
+    {
+      "iterations": 20,
+      "learning_rate": 0.05,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.04085825972966833,
+      "seconds": 179
+    },
+    {
+      "iterations": 20,
+      "learning_rate": 0.05,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.015424593156421742,
+      "seconds": 173
+    },
+    {
+      "iterations": 50,
+      "learning_rate": 0.01,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.046615594911251994,
+      "seconds": 216
+    },
+    {
+      "iterations": 50,
+      "learning_rate": 0.01,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.027874536544360735,
+      "seconds": 215
+    },
+    {
+      "iterations": 50,
+      "learning_rate": 0.05,
+      "regularization": 0.01,
+      "val_NDCG@100": 0.04384659878084324,
+      "seconds": 219
+    },
+    {
+      "iterations": 50,
+      "learning_rate": 0.05,
+      "regularization": 0.1,
+      "val_NDCG@100": 0.01500490165043655,
+      "seconds": 220
+    }
+  ]
+}

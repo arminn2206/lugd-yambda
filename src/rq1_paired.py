@@ -44,8 +44,12 @@ def main() -> None:
     if (OUT / "itemknn_C1_ranked_users.npy").exists():
         ru, ri = np.load(OUT / "itemknn_C1_ranked_users.npy"), np.load(OUT / "itemknn_C1_ranked_items.npy")
         models["ItemKNN"] = dict(zip(ru.tolist(), ri))
+    if (OUT / "bpr_C1_ranked_users.npy").exists():
+        ru, ri = np.load(OUT / "bpr_C1_ranked_users.npy"), np.load(OUT / "bpr_C1_ranked_items.npy")
+        models["BPR"] = dict(zip(ru.tolist(), ri))
 
     common_users = set.intersection(*[set(m.keys()) for m in models.values()])
+
     test = test.filter(pl.col("uid").is_in(list(common_users)))
 
     rng = np.random.default_rng(0)
@@ -133,7 +137,119 @@ def itemknn_gap() -> None:
     with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
         print(df)
 
+def bpr_gap() -> None:
+    """Paired bootstrap of BPR minus iALS on each target set (all users of that target set).
+
+    Tests where BPR lands relative to iALS. If BPR flips like ItemKNN (wins organic,
+    loses rec), the flip story is model-class-general. If BPR flips the other way or
+    ties, the flip is specific to co-occurrence models.
+    """
+    test = pl.read_parquet(PROCESSED / "final_test.parquet")
+    ru_i, ri_i = np.load(OUT / "ials_C1_ranked_users.npy"), np.load(OUT / "ials_C1_ranked_items.npy")
+    ials = dict(zip(ru_i.tolist(), ri_i))
+    ru_b, ri_b = np.load(OUT / "bpr_C1_ranked_users.npy"), np.load(OUT / "bpr_C1_ranked_items.npy")
+    bpr = dict(zip(ru_b.tolist(), ri_b))
+    common_keys = set(ials.keys()) & set(bpr.keys())
+
+    rng = np.random.default_rng(3)
+    rows = []
+    for tname, flag in [("T-all", None), ("T-org", 1), ("T-rec", 0)]:
+        tgt = test if flag is None else test.filter(pl.col("is_organic") == flag)
+        tgt = tgt.filter(pl.col("uid").is_in(list(common_keys)))
+        for k in KS:
+            a, b = per_user_ndcg(bpr, tgt, k), per_user_ndcg(ials, tgt, k)
+            common = sorted(set(a) & set(b))
+            diff = np.array([a[u] - b[u] for u in common])
+            boots = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(1000)]
+            rows.append({
+                "target_set": tname, "metric": f"NDCG@{k}", "users": len(diff),
+                "BPR": float(np.mean([a[u] for u in common])),
+                "iALS": float(np.mean([b[u] for u in common])),
+                "BPR_minus_iALS": float(diff.mean()),
+                "relative_gain": float(diff.mean() / np.mean([b[u] for u in common])),
+                "ci95_low": float(np.percentile(boots, 2.5)),
+                "ci95_high": float(np.percentile(boots, 97.5)),
+            })
+    df = pl.DataFrame(rows)
+    df.write_csv(OUT / "rq1_bpr_vs_ials.csv")
+    with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
+        print(df)
+
+def bpr_vs_itemknn() -> None:
+    """Paired bootstrap of BPR minus ItemKNN on each target set."""
+    test = pl.read_parquet(PROCESSED / "final_test.parquet")
+    ru_k, ri_k = np.load(OUT / "itemknn_C1_ranked_users.npy"), np.load(OUT / "itemknn_C1_ranked_items.npy")
+    itemknn = dict(zip(ru_k.tolist(), ri_k))
+    ru_b, ri_b = np.load(OUT / "bpr_C1_ranked_users.npy"), np.load(OUT / "bpr_C1_ranked_items.npy")
+    bpr = dict(zip(ru_b.tolist(), ri_b))
+    common_keys = set(itemknn.keys()) & set(bpr.keys())
+
+    rng = np.random.default_rng(4)
+    rows = []
+    for tname, flag in [("T-all", None), ("T-org", 1), ("T-rec", 0)]:
+        tgt = test if flag is None else test.filter(pl.col("is_organic") == flag)
+        tgt = tgt.filter(pl.col("uid").is_in(list(common_keys)))
+        for k in KS:
+            a, b = per_user_ndcg(bpr, tgt, k), per_user_ndcg(itemknn, tgt, k)
+            common = sorted(set(a) & set(b))
+            diff = np.array([a[u] - b[u] for u in common])
+            boots = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(1000)]
+            rows.append({
+                "target_set": tname, "metric": f"NDCG@{k}", "users": len(diff),
+                "BPR": float(np.mean([a[u] for u in common])),
+                "ItemKNN": float(np.mean([b[u] for u in common])),
+                "BPR_minus_ItemKNN": float(diff.mean()),
+                "relative_gain": float(diff.mean() / np.mean([b[u] for u in common])),
+                "ci95_low": float(np.percentile(boots, 2.5)),
+                "ci95_high": float(np.percentile(boots, 97.5)),
+            })
+    df = pl.DataFrame(rows)
+    df.write_csv(OUT / "rq1_bpr_vs_itemknn.csv")
+    with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
+        print(df)
+
+def bpr_vs_decaypop() -> None:
+    """Paired bootstrap of BPR minus DecayPop on each target set (all users of that target set).
+
+    DecayPop is not saved as an .npy (it is a single popularity list per user); we
+    reconstruct it exactly as model_gap() does. The tuning file has the DecayPop
+    half-life per target set (all three chose 2 hours in the earlier run).
+    """
+    train = pl.read_parquet(PROCESSED / "final_train.parquet")
+    test = pl.read_parquet(PROCESSED / "final_test.parquet")
+    tuning = json.loads((OUT / "decaypop_tuning.json").read_text())
+    users = train["uid"].unique().to_numpy()
+    ru, ri = np.load(OUT / "bpr_C1_ranked_users.npy"), np.load(OUT / "bpr_C1_ranked_items.npy")
+    bpr = dict(zip(ru.tolist(), ri))
+
+    rng = np.random.default_rng(5)
+    rows = []
+    for tname, flag in [("T-all", None), ("T-org", 1), ("T-rec", 0)]:
+        tgt = test if flag is None else test.filter(pl.col("is_organic") == flag)
+        decay = dict.fromkeys(map(int, users), popularity_list(train, tuning[tname]["best_hours"]))
+        for k in KS:
+            a, b = per_user_ndcg(bpr, tgt, k), per_user_ndcg(decay, tgt, k)
+            common = sorted(set(a) & set(b))
+            diff = np.array([a[u] - b[u] for u in common])
+            boots = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(1000)]
+            rows.append({
+                "target_set": tname, "metric": f"NDCG@{k}", "users": len(diff),
+                "BPR": float(np.mean([a[u] for u in common])),
+                "DecayPop": float(np.mean([b[u] for u in common])),
+                "BPR_minus_DecayPop": float(diff.mean()),
+                "relative_gain": float(diff.mean() / np.mean([b[u] for u in common])),
+                "ci95_low": float(np.percentile(boots, 2.5)),
+                "ci95_high": float(np.percentile(boots, 97.5)),
+            })
+    df = pl.DataFrame(rows)
+    df.write_csv(OUT / "rq1_bpr_vs_decaypop.csv")
+    with pl.Config(tbl_cols=12, float_precision=4, tbl_width_chars=220):
+        print(df)
+
 if __name__ == "__main__":
     main()
     model_gap()
     itemknn_gap()
+    bpr_gap()
+    bpr_vs_itemknn()
+    bpr_vs_decaypop()

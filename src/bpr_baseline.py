@@ -67,7 +67,7 @@ def fit(m, hp, seed=42):
         model.fit(m, show_progress=False)
     except TypeError:
         model.fit(m)
-    return np.asarray(model.user_factors), np.asarray(model.item_factors)
+    return model
 
 
 def rank(model, m, uids, items):
@@ -106,8 +106,9 @@ def tune():
     tuning = []
     for hp in GRID:
         t0 = time.time()
-        uf, itf = fit(m, hp)
-        ranked = rank(uf, itf, uids, items)
+        model = fit(m, hp)
+        ranked = rank(model, m, uids, items)
+        del model
         res = evaluate(ranked, val, len(items), KS)
         tuning.append({
             **hp,
@@ -115,7 +116,7 @@ def tune():
             "seconds": round(time.time() - t0),
         })
         print(tuning[-1], flush=True)
-        del uf, itf, ranked
+        del ranked
         gc.collect()
     return tuning
 
@@ -137,8 +138,8 @@ def main():
     test = pl.read_parquet(PROCESSED / "final_test.parquet")
 
     m, uids, items = matrix(train)
-    uf, itf = fit(m, hp)
-    ranked = rank(uf, itf, uids, items)
+    model = fit(m, hp)
+    ranked = rank(model, m, uids, items)
 
     rows = [
         {
